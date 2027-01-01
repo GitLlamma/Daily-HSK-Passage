@@ -8,6 +8,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import edge_tts
 import jieba
@@ -127,7 +128,7 @@ def main():
         if cov >= MIN_COVERAGE:
             break
         feedback = f"Previous attempt used words outside the list: {'、'.join(unknown)}. Avoid them.\n"
-    today = dt.date.today().isoformat()
+    today = dt.datetime.now(ZoneInfo("America/Denver")).date().isoformat()
     (SITE / "passages").mkdir(parents=True, exist_ok=True)
     asyncio.run(tts(passage["text"], SITE / "passages" / f"{today}.mp3"))
     data = {
