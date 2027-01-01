@@ -18,8 +18,9 @@ SITE = ROOT / "site"
 MIN_COVERAGE = 0.92
 MAX_TRIES = 5
 VOICE = "zh-CN-XiaoxiaoNeural"
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+API = "https://generativelanguage.googleapis.com/v1beta"
 WORD = re.compile(r"[\u4e00-\u9fff]+")
+FLASH = re.compile(r"^models/gemini-(\d+(?:\.\d+)*)-flash$")
 
 hsk1 = set(json.loads((ROOT / "data/hsk1.json").read_text()))
 with gzip.open(ROOT / "data/cedict.json.gz", "rt", encoding="utf-8") as f:
@@ -28,7 +29,23 @@ for w in hsk1:
     jieba.add_word(w)
 
 
-def ask_llm(topic, feedback):
+def pick_model():
+    """Model IDs get retired often, so use GEMINI_MODEL or the newest stable Flash model."""
+    if os.environ.get("GEMINI_MODEL"):
+        return os.environ["GEMINI_MODEL"]
+    r = requests.get(f"{API}/models", params={"key": os.environ["GEMINI_API_KEY"], "pageSize": 200}, timeout=60)
+    r.raise_for_status()
+    found = []
+    for m in r.json().get("models", []):
+        match = FLASH.match(m["name"])
+        if match and "generateContent" in m.get("supportedGenerationMethods", []):
+            found.append((tuple(int(x) for x in match.group(1).split(".")), m["name"].removeprefix("models/")))
+    if not found:
+        sys.exit("No stable Gemini Flash model available; set GEMINI_MODEL")
+    return max(found)[1]
+
+
+def ask_llm(model, topic, feedback):
     prompt = (
         f"Write a short, natural story in simplified Mandarin (100-150 characters) about: {topic}.\n"
         "Use ONLY words from this HSK 3.0 level 1 list, plus names and numbers:\n"
@@ -37,7 +54,7 @@ def ask_llm(topic, feedback):
         'Reply as JSON: {"title": "...", "text": "...", "english": "full English translation"}'
     )
     r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
+        f"{API}/models/{model}:generateContent",
         params={"key": os.environ["GEMINI_API_KEY"]},
         json={
             "contents": [{"parts": [{"text": prompt}]}],
@@ -83,8 +100,10 @@ async def tts(text, path):
 def main():
     topic = sys.argv[1] if len(sys.argv) > 1 else "an everyday situation (food, school, family, weather or shopping)"
     feedback = ""
+    model = pick_model()
+    print(f"model: {model}")
     for _ in range(MAX_TRIES):
-        passage = ask_llm(topic, feedback)
+        passage = ask_llm(model, topic, feedback)
         cov, unknown = coverage(passage["text"])
         print(f"coverage {cov:.0%}, unknown: {unknown}")
         if cov >= MIN_COVERAGE:
