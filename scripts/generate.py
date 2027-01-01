@@ -61,12 +61,17 @@ def ask_llm(models, topic, feedback):
     }
     for model in models:
         for attempt in range(4):
-            r = requests.post(
-                f"{API}/models/{model}:generateContent",
-                params={"key": os.environ["GEMINI_API_KEY"]},
-                json=body,
-                timeout=120,
-            )
+            try:
+                r = requests.post(
+                    f"{API}/models/{model}:generateContent",
+                    params={"key": os.environ["GEMINI_API_KEY"]},
+                    json=body,
+                    timeout=60,
+                )
+            except (requests.Timeout, requests.ConnectionError) as e:
+                print(f"{model}: {type(e).__name__}, attempt {attempt + 1}")
+                time.sleep(5 * 2**attempt)
+                continue
             if r.status_code in RETRYABLE:
                 print(f"{model}: HTTP {r.status_code}, attempt {attempt + 1}")
                 time.sleep(5 * 2**attempt)
