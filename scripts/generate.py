@@ -23,7 +23,7 @@ RETRYABLE = {429, 500, 502, 503, 504}
 VOICE = "zh-CN-XiaoxiaoNeural"
 API = "https://generativelanguage.googleapis.com/v1beta"
 WORD = re.compile(r"[\u4e00-\u9fff]+")
-FLASH = re.compile(r"^models/gemini-(\d+(?:\.\d+)*)-flash$")
+FLASH = re.compile(r"^models/gemini-(\d+(?:\.\d+)*)-flash(-lite)?$")
 
 hsk1 = set(json.loads((ROOT / "data/hsk1.json").read_text()))
 with gzip.open(ROOT / "data/cedict.json.gz", "rt", encoding="utf-8") as f:
@@ -33,7 +33,7 @@ for w in hsk1:
 
 
 def pick_models():
-    """Model IDs get retired often, so use GEMINI_MODEL or stable Flash models, newest first."""
+    """Model IDs get retired often, so use GEMINI_MODEL or the stable Flash models."""
     if os.environ.get("GEMINI_MODEL"):
         return [os.environ["GEMINI_MODEL"]]
     r = requests.get(f"{API}/models", params={"key": os.environ["GEMINI_API_KEY"], "pageSize": 200}, timeout=60)
@@ -42,10 +42,12 @@ def pick_models():
     for m in r.json().get("models", []):
         match = FLASH.match(m["name"])
         if match and "generateContent" in m.get("supportedGenerationMethods", []):
-            found.append((tuple(int(x) for x in match.group(1).split(".")), m["name"].removeprefix("models/")))
+            version = tuple(-int(x) for x in match.group(1).split("."))
+            found.append((bool(match.group(2)), version, m["name"].removeprefix("models/")))
     if not found:
         sys.exit("No stable Gemini Flash model available; set GEMINI_MODEL")
-    return [name for _, name in sorted(found, reverse=True)]
+    # Full Flash models newest first, then Flash-Lite, which has separate capacity
+    return [name for _, _, name in sorted(found)]
 
 
 def ask_llm(models, topic, feedback):

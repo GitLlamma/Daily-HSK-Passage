@@ -2,7 +2,9 @@ name: Daily passage
 on:
   schedule:
     - cron: "0 6 * * *" # midnight MDT (UTC-6)
-    - cron: "0 7 * * *" # midnight MST (UTC-7); skipped if today's passage exists
+    - cron: "0 7 * * *" # midnight MST (UTC-7)
+    # Hourly retries in case Gemini is overloaded; each run skips if today's passage exists
+    - cron: "0 8-11 * * *"
   workflow_dispatch:
   push:
     branches: [main]
