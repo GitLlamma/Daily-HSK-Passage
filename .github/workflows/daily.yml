@@ -3,10 +3,19 @@ on:
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**"]
 permissions:
   contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: daily-passage
+  cancel-in-progress: false
 jobs:
   generate:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,3 +34,20 @@ jobs:
           git add site/passages
           git commit -m "Add passage for $(date -I)" || exit 0
           git push
+  deploy:
+    needs: generate
+    if: ${{ !cancelled() && needs.generate.result != 'failure' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
