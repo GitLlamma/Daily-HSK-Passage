@@ -25,9 +25,9 @@
 <script>
 const $ = id => document.getElementById(id);
 async function load(date) {
-  const p = await (await fetch(`passages/${date}.json`)).json();
+  const p = await (await fetch(`passages/${date}.json`, { cache: "no-cache" })).json();
   $("title").textContent = p.title;
-  $("audio").src = p.audio;
+  $("audio").src = `${p.audio}?v=${p.generated}`;
   $("english").textContent = p.english;
   $("text").replaceChildren(...p.tokens.map(t => {
     if (!t.py) return document.createTextNode(t.t);
@@ -45,7 +45,7 @@ async function load(date) {
   }));
 }
 (async () => {
-  const dates = await (await fetch("passages/index.json")).json();
+  const dates = await (await fetch("passages/index.json", { cache: "no-cache" })).json();
   $("date").replaceChildren(...dates.map(d => new Option(d, d)));
   $("date").onchange = e => load(e.target.value);
   if (dates.length) load(dates[0]);

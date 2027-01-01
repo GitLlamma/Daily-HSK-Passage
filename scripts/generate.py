@@ -135,6 +135,7 @@ def main():
     asyncio.run(tts(passage["text"], SITE / "passages" / f"{today}.mp3"))
     data = {
         "date": today,
+        "generated": int(time.time()),
         "title": passage["title"],
         "english": passage["english"],
         "coverage": round(cov, 3),
