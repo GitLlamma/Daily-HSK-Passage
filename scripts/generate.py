@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import edge_tts
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 MIN_COVERAGE = 0.92
 MAX_TRIES = 5
+RETRYABLE = {429, 500, 502, 503, 504}
 VOICE = "zh-CN-XiaoxiaoNeural"
 API = "https://generativelanguage.googleapis.com/v1beta"
 WORD = re.compile(r"[\u4e00-\u9fff]+")
@@ -29,10 +31,10 @@ for w in hsk1:
     jieba.add_word(w)
 
 
-def pick_model():
-    """Model IDs get retired often, so use GEMINI_MODEL or the newest stable Flash model."""
+def pick_models():
+    """Model IDs get retired often, so use GEMINI_MODEL or stable Flash models, newest first."""
     if os.environ.get("GEMINI_MODEL"):
-        return os.environ["GEMINI_MODEL"]
+        return [os.environ["GEMINI_MODEL"]]
     r = requests.get(f"{API}/models", params={"key": os.environ["GEMINI_API_KEY"], "pageSize": 200}, timeout=60)
     r.raise_for_status()
     found = []
@@ -42,10 +44,10 @@ def pick_model():
             found.append((tuple(int(x) for x in match.group(1).split(".")), m["name"].removeprefix("models/")))
     if not found:
         sys.exit("No stable Gemini Flash model available; set GEMINI_MODEL")
-    return max(found)[1]
+    return [name for _, name in sorted(found, reverse=True)]
 
 
-def ask_llm(model, topic, feedback):
+def ask_llm(models, topic, feedback):
     prompt = (
         f"Write a short, natural story in simplified Mandarin (100-150 characters) about: {topic}.\n"
         "Use ONLY words from this HSK 3.0 level 1 list, plus names and numbers:\n"
@@ -53,17 +55,28 @@ def ask_llm(model, topic, feedback):
         f"{feedback}"
         'Reply as JSON: {"title": "...", "text": "...", "english": "full English translation"}'
     )
-    r = requests.post(
-        f"{API}/models/{model}:generateContent",
-        params={"key": os.environ["GEMINI_API_KEY"]},
-        json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json"},
-        },
-        timeout=120,
-    )
-    r.raise_for_status()
-    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    for model in models:
+        for attempt in range(4):
+            r = requests.post(
+                f"{API}/models/{model}:generateContent",
+                params={"key": os.environ["GEMINI_API_KEY"]},
+                json=body,
+                timeout=120,
+            )
+            if r.status_code in RETRYABLE:
+                print(f"{model}: HTTP {r.status_code}, attempt {attempt + 1}")
+                time.sleep(5 * 2**attempt)
+                continue
+            if r.status_code == 404:
+                print(f"{model}: not available, trying the next model")
+                break
+            r.raise_for_status()
+            return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    sys.exit("All Gemini models are unavailable; try again later")
 
 
 def is_known(tok):
@@ -100,10 +113,10 @@ async def tts(text, path):
 def main():
     topic = sys.argv[1] if len(sys.argv) > 1 else "an everyday situation (food, school, family, weather or shopping)"
     feedback = ""
-    model = pick_model()
-    print(f"model: {model}")
+    models = pick_models()
+    print(f"models: {models}")
     for _ in range(MAX_TRIES):
-        passage = ask_llm(model, topic, feedback)
+        passage = ask_llm(models, topic, feedback)
         cov, unknown = coverage(passage["text"])
         print(f"coverage {cov:.0%}, unknown: {unknown}")
         if cov >= MIN_COVERAGE:
