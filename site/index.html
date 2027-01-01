@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily HSK Passage</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  #text { font-size: 1.8rem; line-height: 2.4; }
+  .w { cursor: pointer; border-bottom: 1px dotted #aaa; }
+  .w.new { background: #fff3c4; }
+  #gloss { position: sticky; bottom: 1rem; background: #222; color: #fff; padding: .8rem 1rem;
+           border-radius: 8px; min-height: 3rem; margin-top: 1rem; }
+  #gloss b { font-size: 1.4rem; }
+  details { margin-top: 1rem; }
+</style>
+</head>
+<body>
+<select id="date"></select>
+<h1 id="title"></h1>
+<audio id="audio" controls style="width:100%"></audio>
+<div id="text"></div>
+<div id="gloss">Tap a word</div>
+<details><summary>English translation</summary><p id="english"></p></details>
+<script>
+const $ = id => document.getElementById(id);
+async function load(date) {
+  const p = await (await fetch(`passages/${date}.json`)).json();
+  $("title").textContent = p.title;
+  $("audio").src = p.audio;
+  $("english").textContent = p.english;
+  $("text").replaceChildren(...p.tokens.map(t => {
+    if (!t.py) return document.createTextNode(t.t);
+    const s = document.createElement("span");
+    s.className = "w" + (t.new ? " new" : "");
+    s.textContent = t.t;
+    s.onclick = () => {
+      const g = $("gloss");
+      g.replaceChildren();
+      const b = document.createElement("b");
+      b.textContent = `${t.t}  ${t.py}`;
+      g.append(b, document.createElement("br"), t.en || "(no entry)");
+    };
+    return s;
+  }));
+}
+(async () => {
+  const dates = await (await fetch("passages/index.json")).json();
+  $("date").replaceChildren(...dates.map(d => new Option(d, d)));
+  $("date").onchange = e => load(e.target.value);
+  if (dates.length) load(dates[0]);
+})();
+</script>
+</body>
+</html>
