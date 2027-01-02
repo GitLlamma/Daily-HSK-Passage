@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import edge_tts
 import jieba
 import requests
+from hanly import load as load_hanly
 from pypinyin import Style, lazy_pinyin
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +26,7 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 WORD = re.compile(r"[\u4e00-\u9fff]+")
 FLASH = re.compile(r"^models/gemini-(\d+(?:\.\d+)*)-flash(-lite)?$")
 
-hsk1 = set(json.loads((ROOT / "data/hsk1.json").read_text()))
+hsk1 = set(json.loads((ROOT / "data/hsk1.json").read_text())) | load_hanly()
 with gzip.open(ROOT / "data/cedict.json.gz", "rt", encoding="utf-8") as f:
     cedict = json.load(f)
 for w in hsk1:
@@ -53,7 +54,7 @@ def pick_models():
 def ask_llm(models, topic, feedback):
     prompt = (
         f"Write a short, natural story in simplified Mandarin (100-150 characters) about: {topic}.\n"
-        "Use ONLY words from this HSK 3.0 level 1 list, plus names and numbers:\n"
+        "Use ONLY words from this vocabulary list (HSK 3.0 level 1 plus the learner's known words), plus names and numbers:\n"
         f"{'、'.join(sorted(hsk1))}\n"
         f"{feedback}"
         'Reply as JSON: {"title": "...", "text": "...", "english": "full English translation"}'
