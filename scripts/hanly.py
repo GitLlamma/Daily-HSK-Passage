@@ -19,7 +19,7 @@ def parse(progress):
 
 def load(directory=HANLY_DIR):
     """Read the newest export (by filename, which embeds a timestamp) in hanly/."""
-    files = sorted(Path(directory).glob("*.json"))
+    files = sorted(Path(directory).glob("learning_progress_export*"))
     if not files:
         return set()
     return parse(json.loads(files[-1].read_text(encoding="utf-8")))
